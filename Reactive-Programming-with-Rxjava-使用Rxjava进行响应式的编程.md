@@ -22,6 +22,7 @@ Rxjava 是一个成熟的开源类库，它已经在业界被广泛采用，使�
 * 处理用户输入事件或者其他，如鼠标移动、点击、键盘输入，当用户的移动设备变化位置，而带来GPS信号的变化，触摸屏幕等事件。
 * 响应和处理来自网络和磁盘的任何延迟敏感的IO事件。IO内在就是异步的（一个请求被发送，时间过去了，它的响应可能或者不一定会受到，然而这个响应会触发将来的动作)
 * 处理来自生产者发送的事件或者数据，通常来讲它是不能控制的，如来自系统的系统事件，上述提到的用户事件，来自硬件的信令，传感器上传来的信令等等。
+
 现在设想如果只需要处理一个事件流的系统而言，Reactive-imperative的编程方式即带callback的方式将会很好的工作，reactive-functional的方式并没有带来更多的好处。 如果你有几百个事件流的系统，但是这些事件流他们之间是独立的，没有事件流之间存在依赖，那么reactive-imperative的方式仍然能很好的工作。更直接的说，对于这些场景命令式的方法将会更加有效，因为它没有reactive-funcational这一层的抽象。
 然而如果你的程序是需要捆绑处理这些事件，或者来自程序或者网络的异步响应，在他们之间有条件逻辑关系，必须要处理失败场景，如支付失败后的补偿交易，在这些调用基础上的资源释放等问题。这个时候采用reactive-imperative的方式会急剧增加复杂度，而reactive-functional开始有了用武之地。一个讲法是比较普遍接受的，rx的编程理念会有一个更高的学习曲线和门槛，但是复杂度的天花板要比reactive-impreactive的方式低的多。
 所以这个就是Reactive-Extension RX和rxjava的来源，一个处理组合异步和事件的类库。Rxjava是一个遵循响应式编程理念的实现类库，受到函数式编程和数据流编程的影响。
@@ -33,3 +34,27 @@ Rxjava的核心是Observable的类型，它代表了一个事件或者数据流�
 
 * Push vs Pull
 
+Rxjava 变为响应式的入口是推送(push),所以Observable和相关的Observer类型需要支持事件的推送，通常意义上它会通过异步的方式来实现，但是Observable类型也支持异步订阅渠道即也叫做async-pull异步拉的方式。在异步系统里支持所谓的流控(flow control)和背压(backpressure)，我们会稍后解释。
+
+为了支持通过推方式收到事件，一个观察者和被观察者(Observable/Observer) 通过订阅动作连接在一起。一个Observable代表数据流，能被Observer订阅。
+
+```java
+
+interface Observable<T> {
+    Subscription subscribe(Observer s)
+}
+
+```
+
+在订阅方，Observer有三类事件可以推送
+* 数据通过 onNext() 方法
+* 错误(异常和可抛异常)可以通过onError()方法
+* 数据或者事件流完成通过onCompleted()方法
+
+```java
+interface Observer<T> {
+    void onNext(T t)
+    void onError(Throwable t)
+    void onCompleted()
+}
+```
