@@ -73,4 +73,55 @@ Observable.create( s-> {
 ).subscribe(hello -> System.out.println(hello));
 
 ```
-现在你可能觉得，这个好像和reactive没啥关系
+现在你可能觉得，这个不像是reactive系统应该有的动作。在有阻塞IO的动作下，使用同步的Observable是错误的做法。然而有许多场景是没有涉及阻塞IO动作的，比如从本地缓存中获取数据。上面的Hello World的例子就不需要异步Observable,事实上添加了异步功能后，单次的动作会变慢，因为你需要额外线程调度、切换。
+RXjava的Observable对于异步或者同步是无感知的，就是说对于并行动作是否存在或者从哪里来并不是很关心，你只需要在需要的时候添加这个能力就可以了。为什么这么设计，这样的好处是什么呢？
+首先,并发可能来自不同的地方，不仅仅是线程池，eventloop、actor等等。如果数据源本身就是异步的，比如数据源来自一个event loop，这种情况下Rxjava就不能添加异步能力了。
+在某些场景下使用同步的场景也是正确的，比如：
+
+### 访问本地内存数据
+   如果数据在本地缓存中，它们的访问速度在毫秒或者纳秒级别，这种情况下无需添加异步能力，Observable可以直接同步的获取数据，并且发送到订阅者，这个时候是使用订阅者线程，比如下面的代码：
+```java
+Observable.create(s -> {
+s.onNext(cache.get(SOME_KEY));
+s.onCompleted();
+}).subscribe(value -> System.out.println(value));
+``` 
+  异步的能力的添加也非常的灵活，如果在本地缓存那么同步发送，如果不是则异步调用网络请求，等待数据到达后发送，可以由如下示意代码：
+```java
+// pseudo-code
+Observable.create(s -> {
+T fromCache = getFromCache(SOME_KEY);
+if(fromCache != null) {
+// emit synchronously
+s.onNext(fromCache);
+s.onCompleted();
+} else {
+// fetch asynchronously
+getDataAsynchronously(SOME_KEY)
+.onResponse(v -> {
+putInCache(SOME_KEY, v);
+s.onNext(v);
+s.onCompleted();
+})
+.onFailure(exception -> {
+s.onError(exception);
+});
+}
+}).subscribe(s -> System.out.println(s));
+
+```
+### 同步计算
+
+更加常见的一个场景是获取数据后需要对数据进行一些运算，在Rxjava中是通过操作符来实现的。比如对事件流进行组合和转换操作。Rxjava中有很多操作符可以完成这类操作，比如map(),filter(),take(),flatMap(),groupBy()等等。大多数的操作符是同步的，意味着当这些操作符在onNext()方法收到数据的时候是进行同步运算的。当然这个是从考虑性能的原因，才采用同步的方式。看下如下例子：
+```java
+Observable<Integer> o = Observable.create(s -> {
+  s.onNext(1);
+  s.onNext(2);
+  s.onNext(3);
+  s.onCompleted();
+});
+o.map(i -> "Number " + i)
+.subscribe(s -> System.out.println(s));
+```
+如果map()操作默认是异步的，那么每收到一个数据(1,2,3)都应该放到单独的线程中运行字符串连接的工作("Number"+i)。显然这个方式不是很有效，会带来过多的线程切换、调度等等。
+
